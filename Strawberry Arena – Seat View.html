@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strawberry Arena – Seat View</title>
+<meta name="claude:search" content="Interactive 3D seat-view prototype for Strawberry Arena in Solna, Stockholm. Click a seat on the stadium model and the camera flies into a first-person view from that seat, for football or concert layouts. A dark stadium visualisation, similar to a venue seat viewer in a ticketing site.">
+<style>
+:root{--panel:rgba(20,16,26,.9);--fg:#f4eef0;--mut:#b3a6ad;--ac:#e8384f;--bd:rgba(255,255,255,.14);--in:rgba(255,255,255,.08);color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--panel:rgba(255,255,255,.93);--fg:#1d1519;--mut:#6b5d64;--bd:rgba(0,0,0,.14);--in:rgba(0,0,0,.06);color-scheme:light}}
+:root[data-theme="dark"]{--panel:rgba(20,16,26,.9);--fg:#f4eef0;--mut:#b3a6ad;--bd:rgba(255,255,255,.14);--in:rgba(255,255,255,.08);color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:#12101a;color:var(--fg);font:15px/1.45 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;overflow:hidden;background-color:#12101a}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.panel{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));width:290px;max-width:calc(100% - 24px);background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:14px;backdrop-filter:blur(10px);max-height:calc(100% - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto}
+h1{font:700 19px/1.2 Georgia,"Times New Roman",serif;margin:0 0 2px;letter-spacing:.2px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
+select,input[type=number]{width:100%;box-sizing:border-box;background:var(--in);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}
+.row{display:flex;gap:8px}.row>div{flex:1}
+.seg{display:flex;border:1px solid var(--bd);border-radius:9px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;color:var(--fg);padding:8px;font:inherit;cursor:pointer}
+.seg button.on{background:var(--ac);color:#fff}
+.btn{width:100%;margin-top:12px;border:0;border-radius:9px;padding:10px;font:600 15px inherit;background:var(--ac);color:#fff;cursor:pointer}
+.btn.alt{background:var(--in);color:var(--fg);border:1px solid var(--bd)}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid #ffd166;outline-offset:2px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--mut);font-size:13px}
+.leg{display:flex;gap:12px;margin-top:12px;font-size:12.5px;color:var(--mut)}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.hint{color:var(--mut);font-size:12.5px;margin-top:10px}
+#info{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;font-weight:600;display:none}
+#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:4px 9px;font-size:13px;display:none}
+@media (max-width:640px){.panel{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;right:12px;max-height:46%}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="3D model of Strawberry Arena. Drag to look around, click a seat to see the view from it."></canvas>
+<div id="tip"></div><div id="info"></div>
+<div class="panel">
+  <h1>Strawberry Arena</h1>
+  <p class="sub">Click any seat to see the view from it.</p>
+  <div class="seg" role="group" aria-label="Event type"><button id="ev0" class="on">Football</button><button id="ev1">Concert</button></div>
+  <label for="sec">Section</label><select id="sec"></select>
+  <div class="row"><div><label for="row">Row</label><input id="row" type="number" min="1" value="10"></div><div><label for="seat">Seat</label><input id="seat" type="number" min="1" max="24" value="12"></div></div>
+  <button class="btn" id="go">View from seat</button>
+  <button class="btn alt" id="back" style="display:none">Back to overview</button>
+  <label class="chk"><input type="checkbox" id="crowd" checked> Show crowd</label>
+  <div class="leg"><span><i style="background:#d63a56"></i>Lower</span><span><i style="background:#3f6fd1"></i>Middle</span><span><i style="background:#2fa88a"></i>Upper</span></div>
+  <p class="hint">Drag to look around. Scroll to zoom. Placeholder geometry: not the real arena yet.</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const cv=document.getElementById('c'),$=id=>document.getElementById(id);
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x12101a);scene.fog=new THREE.Fog(0x12101a,170,480);
+const cam=new THREE.PerspectiveCamera(60,1,.3,900);cam.rotation.order='YXZ';
+scene.add(new THREE.HemisphereLight(0xdfe6ff,0x2a2030,.95));
+const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(50,130,70);scene.add(sun);
+
+// ---- stand layout (generic placeholder, metres) ----
+const TIERS=[
+ {n:'Lower',base:100,d0:0,h0:1.5,D:.8,R:.42,rows:22,col:0xd63a56},
+ {n:'Middle',base:200,d0:22,h0:14,D:.85,R:.55,rows:18,col:0x3f6fd1},
+ {n:'Upper',base:300,d0:42,h0:28,D:.85,R:.7,rows:24,col:0x2fa88a}];
+const NS=24,SEATS=24,SPAN=Math.PI*2/NS,GAP=.012,A=57,B=39,K=2.8,PI=Math.PI;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const sp=(th,d)=>{const c=Math.cos(th),s=Math.sin(th),e=2/K;return[(A+d)*Math.sign(c)*Math.abs(c)**e,(B+d)*Math.sign(s)*Math.abs(s)**e]};
+function seatPos(ti,s,r,k){const T=TIERS[ti],th=-PI+s*SPAN+(k-.5)/SEATS*SPAN,[x,z]=sp(th,T.d0+T.D*(r-1)+T.D/2);return new THREE.Vector3(x,T.h0+T.R*(r-1),z)}
+
+// ---- pitch, goals, stage ----
+function pitchTex(){const c=document.createElement('canvas');c.width=1050;c.height=680;const g=c.getContext('2d');
+ for(let i=0;i<21;i++){g.fillStyle=i%2?'#2f8a3e':'#358f44';g.fillRect(i*50,0,50,680)}
+ g.strokeStyle='#fff';g.lineWidth=3;g.strokeRect(5,5,1040,670);g.beginPath();g.moveTo(525,5);g.lineTo(525,675);g.stroke();
+ g.beginPath();g.arc(525,340,91,0,7);g.stroke();
+ for(const s of[0,1]){g.strokeRect(s?880:5,138,165,403);g.strokeRect(s?990:5,249,55,183)}
+ const t=new THREE.CanvasTexture(c);t.anisotropy=8;return t}
+const pitchFB=new THREE.MeshStandardMaterial({map:pitchTex(),roughness:1});
+const pitchCo=new THREE.MeshStandardMaterial({color:0x262a38,roughness:.9});
+const pitch=new THREE.Mesh(new THREE.PlaneGeometry(105,68),pitchFB);pitch.rotation.x=-PI/2;scene.add(pitch);
+const apron=new THREE.Mesh(new THREE.PlaneGeometry(113,77),new THREE.MeshStandardMaterial({color:0x1f5c2c,roughness:1}));apron.rotation.x=-PI/2;apron.position.y=-.03;scene.add(apron);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(600,48),new THREE.MeshBasicMaterial({color:0x17141f}));ground.rotation.x=-PI/2;ground.position.y=-.1;scene.add(ground);
+const goals=new THREE.Group();
+for(const sx of[-1,1]){const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2,2.44,7.32)),new THREE.LineBasicMaterial({color:0xffffff}));e.position.set(sx*53.5,1.22,0);goals.add(e)}
+scene.add(goals);
+const stage=new THREE.Group();
+const bx=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);stage.add(o)};
+const dark=new THREE.MeshStandardMaterial({color:0x1b1b26,roughness:.8});
+bx(16,2,36,-46,1,0,dark);bx(1,14,34,-53,9,0,new THREE.MeshBasicMaterial({color:0xc02a76}));
+for(const z of[-23,23])bx(1,9,7,-50,8,z,new THREE.MeshBasicMaterial({color:0x2a7fd1}));
+bx(14,.6,34,-46,17,0,new THREE.MeshStandardMaterial({color:0x444455}));
+stage.visible=false;scene.add(stage);
+let concert=false;const focus=()=>concert?new THREE.Vector3(-48,5,0):new THREE.Vector3(0,.5,0);
+
+// ---- stands ----
+const secMeshes=[];
+TIERS.forEach((T,ti)=>{for(let s=0;s<NS;s++){
+ const prof=[[T.d0,0],[T.d0,T.h0]];let d=T.d0,h=T.h0;
+ for(let i=0;i<T.rows;i++){prof.push([d+T.D,h]);d+=T.D;if(i<T.rows-1){h+=T.R;prof.push([d,h])}}
+ prof.push([d,0]);
+ const M=3,L=prof.length,pos=[],idx=[],t0=-PI+s*SPAN+GAP/2,t1=-PI+(s+1)*SPAN-GAP/2;
+ for(let j=0;j<=M;j++){const th=t0+(t1-t0)*j/M;for(const p of prof){const[x,z]=sp(th,p[0]);pos.push(x,p[1],z)}}
+ for(let j=0;j<M;j++)for(let k=0;k<L-1;k++){const a=j*L+k,b=a+1,c=a+L,e=c+1;idx.push(a,b,c,b,e,c)}
+ let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g=g.toNonIndexed();g.computeVertexNormals();
+ const col=new THREE.Color(T.col);col.offsetHSL(0,0,(s%2)*.05);
+ const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:col,roughness:.9,side:THREE.DoubleSide}));
+ m.userData={ti,s};scene.add(m);secMeshes.push(m)}});
+
+// ---- crowd (instanced) ----
+const base=[];let tot=0;TIERS.forEach(T=>{base.push(tot);tot+=NS*T.rows*SEATS});
+const body=new THREE.InstancedMesh(new THREE.CylinderGeometry(.2,.2,.8,6),new THREE.MeshStandardMaterial({roughness:1}),tot);
+const head=new THREE.InstancedMesh(new THREE.SphereGeometry(.15,6,5),new THREE.MeshStandardMaterial({color:0xe3b99a,roughness:1}),tot);
+const fill=new Uint8Array(tot),dm=new THREE.Object3D(),pal=['#d63a56','#f2f2f2','#2a2f45','#e8b13a','#3f6fd1','#ffffff'].map(c=>new THREE.Color(c));
+const fanIdx=(ti,s,r,k)=>base[ti]+(s*TIERS[ti].rows+(r-1))*SEATS+(k-1);
+function place(ti,s,r,k,on){const i=fanIdx(ti,s,r,k),p=seatPos(ti,s,r,k);
+ dm.position.set(p.x,p.y+.45,p.z);dm.scale.setScalar(on?1:0);dm.updateMatrix();body.setMatrixAt(i,dm.matrix);
+ dm.position.y=p.y+1.05;dm.updateMatrix();head.setMatrixAt(i,dm.matrix)}
+TIERS.forEach((T,ti)=>{for(let s=0;s<NS;s++)for(let r=1;r<=T.rows;r++)for(let k=1;k<=SEATS;k++){
+ const i=fanIdx(ti,s,r,k);fill[i]=Math.random()<.62?1:0;place(ti,s,r,k,fill[i]);body.setColorAt(i,pal[(Math.random()*pal.length)|0])}});
+body.frustumCulled=head.frustumCulled=false;scene.add(body,head);
+$('crowd').onchange=e=>{body.visible=head.visible=e.target.checked};
+
+// ---- marker ----
+const marker=new THREE.Mesh(new THREE.ConeGeometry(1.4,4,12),new THREE.MeshBasicMaterial({color:0xffd166}));marker.rotation.x=PI;marker.visible=false;scene.add(marker);
+
+// ---- camera state ----
+let mode='over',yaw=0,pit=0,tw=null,sel=null;
+const orb={az:.6,el:.6,r:200,t:new THREE.Vector3(0,6,0)};
+const orbPos=()=>new THREE.Vector3(Math.cos(orb.el)*Math.sin(orb.az),Math.sin(orb.el),Math.cos(orb.el)*Math.cos(orb.az)).multiplyScalar(orb.r).add(orb.t);
+const fwd=(y,p)=>new THREE.Vector3(-Math.sin(y)*Math.cos(p),Math.sin(p),-Math.cos(y)*Math.cos(p));
+function startTween(toPos,toLook,toFov,done){
+ const fl=mode==='over'||tw?(tw?tw.look.clone():orb.t.clone()):cam.position.clone().add(fwd(yaw,pit).multiplyScalar(20));
+ tw={t:0,fp:cam.position.clone(),tp:toPos,fl,tl:toLook,ff:cam.fov,tf:toFov,done,look:fl.clone()}}
+function goSeat(ti,s,r,k){
+ const T=TIERS[ti];r=clamp(r|0,1,T.rows);k=clamp(k|0,1,SEATS);
+ if(sel&&fill[fanIdx(sel.ti,sel.s,sel.r,sel.k)])place(sel.ti,sel.s,sel.r,sel.k,1);
+ sel={ti,s,r,k};place(ti,s,r,k,0);body.instanceMatrix.needsUpdate=head.instanceMatrix.needsUpdate=true;
+ const p=seatPos(ti,s,r,k);marker.position.set(p.x,p.y+6,p.z);
+ const eye=p.clone();eye.y+=1.15;const f=focus().sub(eye),ny=Math.atan2(-f.x,-f.z),np=Math.atan2(f.y,Math.hypot(f.x,f.z));
+ const label=`Section ${T.base+s+1} · Row ${r} · Seat ${k}`;
+ $('info').textContent=label;$('info').style.display='block';$('back').style.display='block';
+ $('sec').value=ti+'-'+s;$('row').max=T.rows;$('row').value=r;$('seat').value=k;
+ const wasOver=mode==='over';mode='pov';
+ startTween(eye,eye.clone().add(fwd(ny,np).multiplyScalar(20)),65,()=>{yaw=ny;pit=np});
+}
+function backToOverview(){if(mode==='over'||tw)return;mode='over';$('info').style.display='none';$('back').style.display='none';
+ startTween(orbPos(),orb.t.clone(),60,()=>{})}
+$('back').onclick=backToOverview;
+$('go').onclick=()=>{const[ti,s]=$('sec').value.split('-').map(Number);if(!tw)goSeat(ti,s,+$('row').value,+$('seat').value)};
+const sec=$('sec');TIERS.forEach((T,ti)=>{for(let s=0;s<NS;s++){const o=document.createElement('option');o.value=ti+'-'+s;o.textContent=`${T.base+s+1} · ${T.n}`;sec.appendChild(o)}});
+sec.onchange=()=>{const[ti]=sec.value.split('-').map(Number);$('row').max=TIERS[ti].rows;$('row').value=Math.min($('row').value,TIERS[ti].rows)};
+function setEvent(c){concert=c;stage.visible=c;goals.visible=!c;pitch.material=c?pitchCo:pitchFB;$('ev0').classList.toggle('on',!c);$('ev1').classList.toggle('on',c);
+ if(sel&&mode==='pov'&&!tw){goSeat(sel.ti,sel.s,sel.r,sel.k)}}
+$('ev0').onclick=()=>setEvent(false);$('ev1').onclick=()=>setEvent(true);
+
+// ---- input ----
+const rc=new THREE.Raycaster(),ndc=new THREE.Vector2(),tip=$('tip');let hov=null,down=null,moved=0;
+function hit(e){const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);rc.setFromCamera(ndc,cam);return rc.intersectObjects(secMeshes)[0]}
+function hover(e){const h=hit(e),m=h&&h.object;
+ if(m!==hov){if(hov)hov.material.emissive.setHex(0);hov=m;if(m)m.material.emissive.setHex(0x5a2030)}
+ if(m){const T=TIERS[m.userData.ti];tip.textContent=`Section ${T.base+m.userData.s+1} · ${T.n}`;tip.style.display='block';tip.style.left=e.clientX+14+'px';tip.style.top=e.clientY+14+'px'}else tip.style.display='none'}
+function pick(e){const h=hit(e);if(!h)return;const{ti,s}=h.object.userData,T=TIERS[ti];
+ const row=clamp(Math.round((h.point.y-T.h0)/T.R)+1,1,T.rows);
+ const[x,z]=[h.point.x,h.point.z],d=T.d0+T.D*(row-1)+T.D/2,ee=K/2,u=x/(A+d),v=z/(B+d);
+ const th=Math.atan2(Math.sign(v)*Math.abs(v)**ee,Math.sign(u)*Math.abs(u)**ee),seat=clamp(Math.floor(((th+PI)/SPAN-s)*SEATS)+1,1,SEATS);
+ tip.style.display='none';goSeat(ti,s,row,seat)}
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};moved=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{
+ if(down){const dx=e.clientX-down.x,dy=e.clientY-down.y;down.x=e.clientX;down.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  if(!tw){if(mode==='over'){orb.az-=dx*.006;orb.el=clamp(orb.el+dy*.006,.12,1.45)}else{const k=cam.fov/65*.004;yaw+=dx*k;pit=clamp(pit+dy*k,-1.2,1.2)}}}
+ else if(mode==='over'&&!tw&&e.pointerType==='mouse')hover(e)});
+cv.addEventListener('pointerup',e=>{if(down&&moved<6&&mode==='over'&&!tw)pick(e);down=null});
+cv.addEventListener('pointerleave',()=>{tip.style.display='none'});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(tw)return;if(mode==='over')orb.r=clamp(orb.r*(1+e.deltaY*.001),70,340);else{cam.fov=clamp(cam.fov+e.deltaY*.03,30,90);cam.updateProjectionMatrix()}},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='Escape')backToOverview()});
+
+// ---- loop ----
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1e3);last=now;
+ if(tw){tw.t+=dt/1.4;const t=Math.min(1,tw.t),k=t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  cam.position.lerpVectors(tw.fp,tw.tp,k);tw.look.lerpVectors(tw.fl,tw.tl,k);cam.lookAt(tw.look);cam.fov=tw.ff+(tw.tf-tw.ff)*k;cam.updateProjectionMatrix();
+  if(t>=1){const d=tw.done;tw=null;d()}}
+ else if(mode==='pov'){cam.rotation.set(pit,yaw,0)}
+ else{cam.position.copy(orbPos());cam.lookAt(orb.t)}
+ marker.visible=mode==='over'&&!!sel&&!tw;if(marker.visible)marker.position.y+=Math.sin(now/300)*.02;
+ renderer.render(scene,cam);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
