@@ -46,6 +46,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visib
   <button class="btn" id="go">View from seat</button>
   <button class="btn alt" id="back" style="display:none">Back to overview</button>
   <label class="chk"><input type="checkbox" id="crowd" checked> Show crowd</label>
+  <label class="chk"><input type="checkbox" id="roof" checked> Roof closed</label>
   <div class="leg"><span><i style="background:#d63a56"></i>Lower</span><span><i style="background:#3f6fd1"></i>Middle</span><span><i style="background:#2fa88a"></i>Upper</span></div>
   <p class="hint">Drag to look around. Scroll to zoom. Placeholder geometry: not the real arena yet.</p>
 </div>
@@ -91,6 +92,66 @@ bx(16,2,36,-46,1,0,dark);bx(1,14,34,-53,9,0,new THREE.MeshBasicMaterial({color:0
 for(const z of[-23,23])bx(1,9,7,-50,8,z,new THREE.MeshBasicMaterial({color:0x2a7fd1}));
 bx(14,.6,34,-46,17,0,new THREE.MeshStandardMaterial({color:0x444455}));
 stage.visible=false;scene.add(stage);
+
+// ---- people ----
+const mc={},mt=c=>mc[c]||(mc[c]=new THREE.MeshStandardMaterial({color:c,roughness:.85}));
+const GT=new THREE.CylinderGeometry(.085,.07,.42,8),GS=new THREE.CylinderGeometry(.06,.05,.46,8),GB=new THREE.BoxGeometry(.1,.07,.24),GTo=new THREE.CylinderGeometry(.17,.14,.56,10),GU=new THREE.CylinderGeometry(.05,.045,.26,8),GL=new THREE.CylinderGeometry(.04,.035,.3,8),GH=new THREE.SphereGeometry(.11,12,10),GN=new THREE.CylinderGeometry(.04,.04,.08,6);
+function person(o){const g=new THREE.Group(),ad=(geo,c,x,y,z,p)=>{const m=new THREE.Mesh(geo,mt(c));m.position.set(x,y,z);(p||g).add(m);return m},legs=[],arms=[];
+ for(const sx of[-1,1]){const l=new THREE.Group();l.position.set(sx*.1,.95,0);ad(GT,o.shorts,0,-.21,0,l);ad(GS,o.sock,0,-.65,0,l);ad(GB,o.boot||0x111111,0,-.91,.05,l);g.add(l);legs.push(l);
+  const a=new THREE.Group();a.position.set(sx*.23,1.46,0);ad(GU,o.shirt,0,-.12,0,a);ad(GL,o.skin,0,-.4,0,a);g.add(a);arms.push(a)}
+ const t=ad(GTo,o.shirt,0,1.2,0);t.scale.z=.65;ad(GN,o.skin,0,1.52,0);ad(GH,o.skin,0,1.64,0);const h=ad(GH,o.hair,0,1.68,-.015);h.scale.set(1.05,.75,1.05);
+ g.userData={legs,arms};return g}
+const skins=[0xf1c9a5,0xd9a47c,0x8a5a3c,0xf4d3b5],hairs=[0x2b1c10,0x111111,0x6b4a2a,0xc9a45a],rnd=a=>a[(Math.random()*a.length)|0];
+// footballers
+const players=new THREE.Group(),fb=[];
+const form=[[-48,0],[-34,-22],[-34,-8],[-34,8],[-34,22],[-18,-24],[-18,-8],[-18,8],[-18,24],[-6,-8],[-6,8]];
+for(const tm of[0,1])form.forEach(([x,z],i)=>{
+ const kit=i===0?{shirt:0x7bd34a,shorts:0x222222,sock:0x222222}:tm?{shirt:0x2f5fd0,shorts:0xffffff,sock:0x2f5fd0}:{shirt:0xd63a56,shorts:0x1b1b26,sock:0xd63a56};
+ const p=person({...kit,skin:rnd(skins),hair:rnd(hairs)}),hx=tm?-x:x,hz=tm?-z:z;
+ p.userData.h=[hx,hz];p.userData.ph=Math.random()*6.28;p.userData.gk=i===0;p.position.set(hx,0,hz);players.add(p);fb.push(p)});
+const ref=person({shirt:0x111111,shorts:0x111111,sock:0x111111,skin:skins[0],hair:hairs[0]});players.add(ref);
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.11,12,10),mt(0xffffff));ball.position.y=.11;players.add(ball);scene.add(players);
+// advertising boards
+{const c=document.createElement('canvas');c.width=512;c.height=32;const g=c.getContext('2d');g.fillStyle='#b3243c';g.fillRect(0,0,512,32);g.fillStyle='#fff';g.font='bold 22px sans-serif';g.fillText('STRAWBERRY ARENA',12,24);
+ const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;
+ const bd=(w,d,x,z,rep)=>{const tx=t.clone();tx.needsUpdate=true;tx.repeat.set(rep,1);const m=new THREE.Mesh(new THREE.BoxGeometry(w,.9,d),new THREE.MeshBasicMaterial({map:tx}));m.position.set(x,.45,z);scene.add(m)};
+ bd(110,.2,0,-37,6);bd(110,.2,0,37,6);bd(.2,74,-55,0,4);bd(.2,74,55,0,4)}
+// concert band
+const band=new THREE.Group(),perf=[],beams=[];
+function mk(x,z,kind,o){const p=person(Object.assign({shirt:0x222222,shorts:0x1a1a1a,sock:0x1a1a1a,boot:0x222222,skin:rnd(skins),hair:rnd(hairs)},o));p.position.set(x,2,z);p.rotation.y=Math.PI/2;p.userData.kind=kind;p.userData.ph=Math.random()*6;band.add(p);perf.push(p);return p}
+const prop=(geo,c,x,y,z,rz)=>{const m=new THREE.Mesh(geo,mt(c));m.position.set(x,y,z);if(rz)m.rotation.z=rz;band.add(m);return m};
+const singer=mk(-41.5,0,'sing',{shirt:0xe8384f});
+{const mic=new THREE.Mesh(new THREE.CylinderGeometry(.025,.03,.18,6),mt(0x333333));mic.position.set(0,-.42,0);singer.userData.arms[1].add(mic)}
+for(const z of[-7,7]){const p=mk(-44,z,'gtr',{shirt:z<0?0x1b5e20:0x6a1b9a});
+ const gb=new THREE.Mesh(new THREE.BoxGeometry(.36,.44,.08),mt(0xb5651d));gb.position.set(0,.98,.2);p.add(gb);
+ const nk=new THREE.Mesh(new THREE.BoxGeometry(.7,.06,.04),mt(0x3a2410));nk.position.set(.45,1.12,.2);nk.rotation.z=.3;p.add(nk)}
+mk(-47,-12,'key',{shirt:0x6a1b9a});prop(new THREE.BoxGeometry(.4,.1,1.3),0x111111,-46.1,3.05,-12);prop(new THREE.BoxGeometry(.3,.95,1.2),0x222222,-46.1,2.5,-12);
+const dr=mk(-51,0,'drum',{shirt:0xffffff});dr.position.y=1.55;dr.userData.legs.forEach(l=>l.rotation.x=-1.4);
+prop(new THREE.CylinderGeometry(.38,.38,.45,14),0x8e1b2e,-49.4,2.45,0,Math.PI/2);
+prop(new THREE.CylinderGeometry(.18,.18,.12,12),0xdddddd,-49.9,2.95,.45);prop(new THREE.CylinderGeometry(.15,.15,.14,12),0x8e1b2e,-49.9,3.2,-.3);prop(new THREE.CylinderGeometry(.3,.3,.02,16),0xd4af37,-50,3.7,.95);prop(new THREE.CylinderGeometry(.3,.3,.02,16),0xd4af37,-50,3.7,-.95);
+mk(-42.5,-11,'dance',{shirt:0xffd166});mk(-42.5,11,'dance',{shirt:0xffd166});
+for(let i=0;i<6;i++){const pv=new THREE.Group();pv.position.set(-46,17,-15+i*6);
+ const c=new THREE.Mesh(new THREE.ConeGeometry(3,16,16,1,true),new THREE.MeshBasicMaterial({color:[0xff3d7f,0x3dd6ff,0xffd166][i%3],transparent:true,opacity:.13,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+ c.position.y=-8;pv.add(c);band.add(pv);beams.push(pv)}
+const floorCrowd=new THREE.Group(),FN=2600,fcB=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.22,.85,6),new THREE.MeshStandardMaterial({roughness:1}),FN),fcH=new THREE.InstancedMesh(new THREE.SphereGeometry(.15,6,5),mt(0xe3b99a),FN);
+{const d=new THREE.Object3D();for(let i=0;i<FN;i++){d.position.set(-36+Math.random()*82,.45,(Math.random()-.5)*60);d.updateMatrix();fcB.setMatrixAt(i,d.matrix);fcB.setColorAt(i,new THREE.Color().setHSL(Math.random(),.5,.35));d.position.y=1.02;d.updateMatrix();fcH.setMatrixAt(i,d.matrix)}}
+fcB.frustumCulled=fcH.frustumCulled=false;floorCrowd.add(fcB,fcH);scene.add(band,floorCrowd);band.visible=floorCrowd.visible=false;
+let roofO=.16,roofS=0;
+function animate(t,dt){
+ if(players.visible){const bx=34*Math.sin(t*.35),bz=20*Math.sin(t*.5+1);ball.position.x=bx;ball.position.z=bz;
+  for(const p of fb){const u=p.userData,k=u.gk?.05:.3,tx=u.h[0]+(bx-u.h[0])*k+Math.sin(t*.6+u.ph)*3,tz=u.h[1]+(bz-u.h[1])*k+Math.cos(t*.5+u.ph)*3,vx=tx-p.position.x,vz=tz-p.position.z;
+   p.position.x+=vx*dt*1.2;p.position.z+=vz*dt*1.2;p.rotation.y=Math.atan2(bx-p.position.x,bz-p.position.z);
+   const s=Math.sin(t*9+u.ph)*Math.min(.9,Math.hypot(vx,vz)*.5+.15);u.legs[0].rotation.x=s;u.legs[1].rotation.x=-s;u.arms[0].rotation.x=-s*.8;u.arms[1].rotation.x=s*.8}
+  const rx=bx*.8+6,rz=bz*.8-5,r=ref.userData;ref.position.x+=(rx-ref.position.x)*dt;ref.position.z+=(rz-ref.position.z)*dt;ref.rotation.y=Math.atan2(bx-ref.position.x,bz-ref.position.z);
+  const s2=Math.sin(t*8)*.5;r.legs[0].rotation.x=s2;r.legs[1].rotation.x=-s2;r.arms[0].rotation.x=-s2;r.arms[1].rotation.x=s2}
+ if(band.visible){beams.forEach((b,i)=>{b.rotation.z=Math.sin(t*.8+i)*.5;b.rotation.x=Math.cos(t*.6+i*1.3)*.4});
+  for(const p of perf){const u=p.userData,k=u.kind,w=Math.sin(t*(k==='drum'?14:3)+u.ph);
+   if(k==='sing'){p.position.z=Math.sin(t*.5)*6;u.arms[1].rotation.x=-2.4+Math.sin(t*4)*.2;u.arms[0].rotation.x=Math.sin(t*2)*.5}
+   else if(k==='drum'){u.arms[0].rotation.x=-1.2+w*.5;u.arms[1].rotation.x=-1.2-w*.5}
+   else if(k==='dance'){u.arms[0].rotation.z=-2.2-w*.4;u.arms[1].rotation.z=2.2+w*.4;p.position.y=2+Math.abs(w)*.12}
+   else{p.position.y=2+Math.abs(w)*.05;u.legs[0].rotation.x=w*.15;u.legs[1].rotation.x=-w*.15}}}
+ roofO+=((mode==='pov'?1:.16)-roofO)*Math.min(1,dt*3);roofMats.forEach(m=>{m.opacity=roofO;m.depthWrite=roofO>.95});
+ roofS+=(($('roof').checked?0:58)-roofS)*Math.min(1,dt*1.5);panels.forEach(o=>o.position.x=o.userData.sg*roofS)}
 let concert=false;const focus=()=>concert?new THREE.Vector3(-48,5,0):new THREE.Vector3(0,.5,0);
 
 // ---- stands ----
@@ -107,18 +168,33 @@ TIERS.forEach((T,ti)=>{for(let s=0;s<NS;s++){
  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:col,roughness:.9,side:THREE.DoubleSide}));
  m.userData={ti,s};scene.add(m);secMeshes.push(m)}});
 
+// ---- roof ----
+const roofMats=[],panels=[];
+function ringMesh(prof,col){const N=96,pos=[],idx=[],L=prof.length;
+ for(let j=0;j<=N;j++){const th=-PI+j/N*PI*2;for(const p of prof){const[x,z]=sp(th,p[0]);pos.push(x,p[1],z)}}
+ for(let j=0;j<N;j++)for(let k=0;k<L-1;k++){const a=j*L+k,c=a+L;idx.push(a,a+1,c,a+1,c+1,c)}
+ let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g=g.toNonIndexed();g.computeVertexNormals();
+ const m=new THREE.MeshStandardMaterial({color:col,roughness:.55,metalness:.3,side:THREE.DoubleSide,transparent:true});roofMats.push(m);scene.add(new THREE.Mesh(g,m))}
+ringMesh([[66,52],[28,49.3]],0xc9ced9);ringMesh([[66,0],[66,52]],0x9aa1b3);
+for(const sg of[1,-1]){const pts=[];for(let i=0;i<=40;i++){const th=-PI/2+i/40*PI,[x,z]=sp(th,34);pts.push(new THREE.Vector2(x*sg,z))}
+ const g=new THREE.ShapeGeometry(new THREE.Shape(pts));g.rotateX(-PI/2);
+ const m=new THREE.MeshStandardMaterial({color:0xdde1ea,roughness:.5,metalness:.3,side:THREE.DoubleSide,transparent:true});roofMats.push(m);
+ const o=new THREE.Mesh(g,m);o.position.y=50.2;o.userData.sg=sg;scene.add(o);panels.push(o)}
+
 // ---- crowd (instanced) ----
 const base=[];let tot=0;TIERS.forEach(T=>{base.push(tot);tot+=NS*T.rows*SEATS});
 const body=new THREE.InstancedMesh(new THREE.CylinderGeometry(.2,.2,.8,6),new THREE.MeshStandardMaterial({roughness:1}),tot);
 const head=new THREE.InstancedMesh(new THREE.SphereGeometry(.15,6,5),new THREE.MeshStandardMaterial({color:0xe3b99a,roughness:1}),tot);
+const seatsM=new THREE.InstancedMesh(new THREE.BoxGeometry(.5,.45,.07),new THREE.MeshStandardMaterial({roughness:.8}),tot);
 const fill=new Uint8Array(tot),dm=new THREE.Object3D(),pal=['#d63a56','#f2f2f2','#2a2f45','#e8b13a','#3f6fd1','#ffffff'].map(c=>new THREE.Color(c));
 const fanIdx=(ti,s,r,k)=>base[ti]+(s*TIERS[ti].rows+(r-1))*SEATS+(k-1);
 function place(ti,s,r,k,on){const i=fanIdx(ti,s,r,k),p=seatPos(ti,s,r,k);
  dm.position.set(p.x,p.y+.45,p.z);dm.scale.setScalar(on?1:0);dm.updateMatrix();body.setMatrixAt(i,dm.matrix);
  dm.position.y=p.y+1.05;dm.updateMatrix();head.setMatrixAt(i,dm.matrix)}
 TIERS.forEach((T,ti)=>{for(let s=0;s<NS;s++)for(let r=1;r<=T.rows;r++)for(let k=1;k<=SEATS;k++){
- const i=fanIdx(ti,s,r,k);fill[i]=Math.random()<.62?1:0;place(ti,s,r,k,fill[i]);body.setColorAt(i,pal[(Math.random()*pal.length)|0])}});
-body.frustumCulled=head.frustumCulled=false;scene.add(body,head);
+ const i=fanIdx(ti,s,r,k);fill[i]=Math.random()<.62?1:0;place(ti,s,r,k,fill[i]);body.setColorAt(i,pal[(Math.random()*pal.length)|0]);
+ const p=seatPos(ti,s,r,k),n=Math.hypot(p.x,p.z);dm.position.set(p.x+p.x/n*.2,p.y+.55,p.z+p.z/n*.2);dm.rotation.y=Math.atan2(-p.x,-p.z);dm.scale.setScalar(1);dm.updateMatrix();seatsM.setMatrixAt(i,dm.matrix);dm.rotation.y=0;seatsM.setColorAt(i,new THREE.Color(T.col).multiplyScalar(.7))}});
+body.frustumCulled=head.frustumCulled=seatsM.frustumCulled=false;scene.add(body,head,seatsM);
 $('crowd').onchange=e=>{body.visible=head.visible=e.target.checked};
 
 // ---- marker ----
@@ -150,7 +226,7 @@ $('back').onclick=backToOverview;
 $('go').onclick=()=>{const[ti,s]=$('sec').value.split('-').map(Number);if(!tw)goSeat(ti,s,+$('row').value,+$('seat').value)};
 const sec=$('sec');TIERS.forEach((T,ti)=>{for(let s=0;s<NS;s++){const o=document.createElement('option');o.value=ti+'-'+s;o.textContent=`${T.base+s+1} · ${T.n}`;sec.appendChild(o)}});
 sec.onchange=()=>{const[ti]=sec.value.split('-').map(Number);$('row').max=TIERS[ti].rows;$('row').value=Math.min($('row').value,TIERS[ti].rows)};
-function setEvent(c){concert=c;stage.visible=c;goals.visible=!c;pitch.material=c?pitchCo:pitchFB;$('ev0').classList.toggle('on',!c);$('ev1').classList.toggle('on',c);
+function setEvent(c){concert=c;stage.visible=band.visible=floorCrowd.visible=c;goals.visible=players.visible=!c;pitch.material=c?pitchCo:pitchFB;$('ev0').classList.toggle('on',!c);$('ev1').classList.toggle('on',c);
  if(sel&&mode==='pov'&&!tw){goSeat(sel.ti,sel.s,sel.r,sel.k)}}
 $('ev0').onclick=()=>setEvent(false);$('ev1').onclick=()=>setEvent(true);
 
@@ -185,7 +261,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1e3);last=now;
   if(t>=1){const d=tw.done;tw=null;d()}}
  else if(mode==='pov'){cam.rotation.set(pit,yaw,0)}
  else{cam.position.copy(orbPos());cam.lookAt(orb.t)}
- marker.visible=mode==='over'&&!!sel&&!tw;if(marker.visible)marker.position.y+=Math.sin(now/300)*.02;
+ animate(now/1e3,dt);marker.visible=mode==='over'&&!!sel&&!tw;if(marker.visible)marker.position.y+=Math.sin(now/300)*.02;
  renderer.render(scene,cam);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 </script>
